@@ -141,7 +141,7 @@ private fun Screen() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).statusBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Photo to Video", style = MaterialTheme.typography.headlineSmall)
+        Text("Photo to Video v2", style = MaterialTheme.typography.headlineSmall)
 
         OutlinedTextField(
             value = apiKey, onValueChange = { apiKey = it },
