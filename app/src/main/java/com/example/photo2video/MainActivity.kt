@@ -2,6 +2,7 @@ package com.example.photo2video
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -35,15 +36,118 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val DEFAULT_MODEL = "fal-ai/kling-video/v1.6/standard/image-to-video"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Surface { Screen() } } }
+        setContent { MaterialTheme { Surface { Root() } } }
     }
 }
+
+@Composable
+private fun Root() {
+    var tab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Free sites") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("fal.ai (paid)") })
+        }
+        if (tab == 0) FreeSitesScreen() else FalScreen()
+    }
+}
+
+// ---------------- Free sites (credit tracker + auto next) ----------------
+
+private data class Site(val name: String, val url: String)
+
+private val SITES = listOf(
+    Site("PixVerse", "https://pixverse.ai"),
+    Site("Kling AI", "https://klingai.com"),
+    Site("Dreamina", "https://dreamina.capcut.com"),
+    Site("Vidu", "https://www.vidu.com"),
+    Site("Hailuo", "https://hailuoai.video"),
+    Site("Google Flow", "https://labs.google/flow")
+)
+
+private fun todayStr(): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+@Composable
+private fun FreeSitesScreen() {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("sites", Context.MODE_PRIVATE) }
+    var version by remember { mutableStateOf(0) }
+    val today = todayStr()
+    val done = remember(version) {
+        SITES.associate { it.name to (prefs.getString("done_" + it.name, "") == today) }
+    }
+    val current = SITES.firstOrNull { done[it.name] == false }
+
+    fun openSite(s: Site) {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url)))
+    }
+    fun setDone(s: Site, value: Boolean) {
+        prefs.edit().putString("done_" + s.name, if (value) today else "").apply()
+        version++
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Free video sites", style = MaterialTheme.typography.headlineSmall)
+        Text("Ek site ko aaja ko free credit sakiyepachhi arko site ma jaane.")
+
+        if (current != null) {
+            Text("Aaja kaam garne site: ${current.name}", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { openSite(current) }) { Text("${current.name} kholnus") }
+            OutlinedButton(onClick = {
+                val next = SITES.firstOrNull { it.name != current.name && done[it.name] == false }
+                setDone(current, true)
+                if (next != null) openSite(next)
+                else Toast.makeText(ctx, "Aaja sabai site ko credit sakiyo. Bholi feri.", Toast.LENGTH_LONG).show()
+            }) { Text("Credit sakiyo, arko site ma jaau") }
+        } else {
+            Text("Aaja sabai site ko credit sakiyo. Bholi feri aauchha.", style = MaterialTheme.typography.titleMedium)
+        }
+
+        Text("Sabai site", style = MaterialTheme.typography.titleSmall)
+        SITES.forEach { s ->
+            val isDone = done[s.name] == true
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text(if (isDone) "${s.name}  (sakiyo)" else "${s.name}  (credit chha)")
+                Row {
+                    TextButton(onClick = { openSite(s) }) { Text("Kholnus") }
+                    TextButton(onClick = { setDone(s, !isDone) }) {
+                        Text(if (isDone) "Feri chalau" else "Sakiyo")
+                    }
+                }
+            }
+        }
+
+        OutlinedButton(onClick = {
+            val e = prefs.edit()
+            SITES.forEach { e.putString("done_" + it.name, "") }
+            e.apply(); version++
+        }) { Text("Sabai reset") }
+
+        Text(
+            "Tip: Site haru Chrome ma khulchha, tyahi login garnus (Google login Chrome ma matra kaam garchha). " +
+            "Credit refill ko samay site anusar farak hunchha; 'Feri chalau' thichera aafai milaunus."
+        )
+    }
+}
+
+// ---------------- fal.ai (paid) ----------------
 
 private fun http(method: String, url: String, key: String, body: String? = null): String {
     val c = URL(url).openConnection() as HttpURLConnection
@@ -114,7 +218,7 @@ private fun saveToGallery(ctx: Context, file: File) {
 }
 
 @Composable
-private fun Screen() {
+private fun FalScreen() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("p", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -138,10 +242,10 @@ private fun Screen() {
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).statusBarsPadding(),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Photo to Video v2", style = MaterialTheme.typography.headlineSmall)
+        Text("Photo to Video (fal.ai)", style = MaterialTheme.typography.headlineSmall)
 
         OutlinedTextField(
             value = apiKey, onValueChange = { apiKey = it },
